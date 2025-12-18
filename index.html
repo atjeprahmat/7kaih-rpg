@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RPG Petualangan Anak Hebat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #2c3e50;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        #gameCanvas {
+            background-color: #5D9E52;
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        #ui-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+
+        /* Controls */
+        .dpad-container {
+            pointer-events: auto;
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 180px;
+            height: 180px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            backdrop-filter: blur(4px);
+        }
+        .dpad-btn {
+            position: absolute;
+            width: 60px; height: 60px;
+            background: rgba(255,255,255,0.8);
+            border-radius: 15px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 24px;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+        .dpad-btn:active { background: #fbbf24; transform: scale(0.95); }
+        .btn-up { top: 0; left: 60px; }
+        .btn-down { bottom: 0; left: 60px; }
+        .btn-left { top: 60px; left: 0; }
+        .btn-right { top: 60px; right: 0; }
+
+        .action-btn {
+            pointer-events: auto;
+            position: absolute;
+            bottom: 50px;
+            right: 50px;
+            width: 100px;
+            height: 100px;
+            background: #ef4444;
+            border-radius: 50%;
+            border: 4px solid white;
+            color: white;
+            font-weight: bold;
+            font-size: 20px;
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 6px 0 rgba(185, 28, 28, 1);
+            transition: all 0.2s;
+            opacity: 0.5;
+        }
+        .action-btn.active {
+            opacity: 1;
+            background: #22c55e;
+            box-shadow: 0 6px 0 rgb(21, 128, 61);
+            transform: scale(1.1);
+            animation: pulse 1s infinite;
+        }
+        .action-btn:active { transform: scale(0.95) !important; box-shadow: 0 2px 0 rgb(21, 128, 61) !important; }
+
+        .sound-btn {
+            pointer-events: auto;
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: white;
+            border-radius: 50%;
+            width: 50px; height: 50px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 24px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 60;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(34, 197, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+        }
+
+        .dialog-box {
+            pointer-events: auto;
+            position: absolute;
+            bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 80%; max-width: 600px;
+            background: white;
+            border: 4px solid #3b82f6;
+            border-radius: 20px;
+            padding: 20px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            animation: slideUp 0.3s ease-out;
+            z-index: 40;
+        }
+        @keyframes slideUp { from { transform: translate(-50%, 100%); } to { transform: translate(-50%, 0); } }
+
+        .hud {
+            display: flex; justify-content: space-between; padding: 20px;
+        }
+        .mission-panel {
+            background: rgba(255,255,255,0.9);
+            padding: 10px 20px; border-radius: 20px;
+            border: 3px solid #f59e0b;
+            font-weight: bold; color: #78350f;
+        }
+
+        /* Toast Notification (Pengganti Alert) */
+        #toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background-color: #ef4444;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 100;
+            pointer-events: none;
+            text-align: center;
+            border: 2px solid white;
+        }
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas Layer -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Layer -->
+    <div id="ui-layer">
+        
+        <!-- Toast Notification -->
+        <div id="toast">Pesan Notifikasi</div>
+
+        <!-- Sound Toggle -->
+        <button id="soundBtn" class="sound-btn" onclick="toggleAudio()">🔇</button>
+
+        <!-- Heads Up Display -->
+        <div class="hud">
+            <div class="mission-panel shadow-lg">
+                🎯 Misi: <span id="mission-text">Cari Kasur untuk Bangun Pagi</span>
+            </div>
+            <div class="mission-panel shadow-lg bg-yellow-100">
+                ⭐ <span id="score-text">0</span>/7
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="dpad-container" id="dpad">
+            <div class="dpad-btn btn-up" data-key="ArrowUp">⬆️</div>
+            <div class="dpad-btn btn-down" data-key="ArrowDown">⬇️</div>
+            <div class="dpad-btn btn-left" data-key="ArrowLeft">⬅️</div>
+            <div class="dpad-btn btn-right" data-key="ArrowRight">➡️</div>
+        </div>
+
+        <button id="actionBtn" class="action-btn">AKSI</button>
+
+        <!-- Dialog Modal -->
+        <div id="dialog" class="dialog-box">
+            <h3 id="dialog-title" class="text-xl font-bold text-blue-600">Judul</h3>
+            <p id="dialog-desc" class="text-gray-700 text-lg">Deskripsi interaksi...</p>
+            <div id="dialog-content" class="my-2 bg-gray-50 p-4 rounded-lg border border-gray-200 min-h-[100px] flex items-center justify-center">
+                <!-- Mini game / content goes here -->
+            </div>
+            <button onclick="closeDialog()" class="self-end bg-red-500 text-white px-6 py-2 rounded-full font-bold hover:bg-red-600">Tutup</button>
+        </div>
+        
+        <!-- Start Screen -->
+        <div id="start-screen" class="absolute inset-0 bg-yellow-100 z-50 flex flex-col items-center justify-center pointer-events-auto">
+            <div class="text-8xl mb-4 animate-bounce">🎒</div>
+            <h1 class="text-5xl font-bold text-orange-600 mb-2 text-center">Petualangan<br>Kota Anak Hebat</h1>
+            <p class="text-xl text-gray-600 mb-8 max-w-lg text-center">Gunakan tombol arah untuk berjalan. Temukan 7 Misi Kebiasaan Baik di seluruh kota!</p>
+            <button onclick="startGame()" class="bg-green-500 text-white text-2xl font-bold py-4 px-12 rounded-full shadow-lg hover:bg-green-600 transition transform hover:scale-105">
+                MULAI PETUALANGAN ▶
+            </button>
+        </div>
+
+    </div>
+
+<script>
+    // --- NOTIFICATION SYSTEM (TOAST) ---
+    function showToast(msg, isError = true) {
+        const toast = document.getElementById('toast');
+        toast.innerText = msg;
+        toast.style.backgroundColor = isError ? '#ef4444' : '#22c55e'; // Red for error, Green for info
+        toast.classList.add('show');
+        
+        // Play error sound tone
+        if(isError) playTone(150, 0.2, 'sawtooth');
+
+        setTimeout(() => {
+            toast.classList.remove('show');
+        }, 2000);
+    }
+
+    // --- AUDIO SYSTEM ---
+    let audioCtx = null;
+    let isMuted = true;
+    let nextNoteTime = 0;
+    let melodyTimer = null;
+
+    const MELODY = [
+        {f: 261.63, d: 0.2}, {f: 329.63, d: 0.2}, {f: 392.00, d: 0.2}, {f: 523.25, d: 0.4}, 
+        {f: 392.00, d: 0.2}, {f: 329.63, d: 0.2}, {f: 261.63, d: 0.4}, 
+        {f: 349.23, d: 0.2}, {f: 440.00, d: 0.2}, {f: 523.25, d: 0.2}, {f: 587.33, d: 0.4}, 
+        {f: 440.00, d: 0.2}, {f: 349.23, d: 0.2}, {f: 293.66, d: 0.4}, 
+        {f: 261.63, d: 0.15}, {f: 293.66, d: 0.15}, {f: 329.63, d: 0.15}, {f: 349.23, d: 0.15}, 
+        {f: 392.00, d: 0.15}, {f: 440.00, d: 0.15}, {f: 493.88, d: 0.15}, {f: 523.25, d: 0.4}, 
+        {f: 392.00, d: 0.2}, {f: 329.63, d: 0.2}, {f: 293.66, d: 0.2}, {f: 246.94, d: 0.2}, 
+        {f: 261.63, d: 0.6}, {f: 0, d: 0.2} 
+    ];
+    let noteIndex = 0;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        isMuted = false;
+        document.getElementById('soundBtn').innerText = "🔊";
+        playBGM();
+    }
+
+    function toggleAudio() {
+        if(isMuted) {
+            initAudio();
+        } else {
+            isMuted = true;
+            document.getElementById('soundBtn').innerText = "🔇";
+            if(audioCtx) audioCtx.suspend();
+            clearTimeout(melodyTimer);
+        }
+    }
+
+    function playTone(freq, duration, type = 'sine', vol = 0.1) {
+        if (isMuted || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playBGM() {
+        if (isMuted) return;
+        const note = MELODY[noteIndex];
+        if (note.f > 0) playTone(note.f, note.d, 'square', 0.03);
+        noteIndex = (noteIndex + 1) % MELODY.length;
+        melodyTimer = setTimeout(playBGM, note.d * 1000); 
+    }
+    
+    function playWinSFX() {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        [261.63, 329.63, 392.00, 523.25].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.1, now + i*0.1);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + i*0.1 + 0.3);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + i*0.1);
+            osc.stop(now + i*0.1 + 0.3);
+        });
+    }
+
+    function playVictoryTheme() {
+        if (isMuted || !audioCtx) return;
+        clearTimeout(melodyTimer);
+        const vicNotes = [
+            {f: 523.25, d: 0.15}, {f: 659.25, d: 0.15}, {f: 783.99, d: 0.15},
+            {f: 1046.50, d: 0.4}, {f: 0, d: 0.1},
+            {f: 783.99, d: 0.15}, {f: 880.00, d: 0.15}, {f: 987.77, d: 0.15},
+            {f: 1046.50, d: 1.0}
+        ];
+        let time = audioCtx.currentTime;
+        vicNotes.forEach(note => {
+            if(note.f > 0) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth'; 
+                osc.frequency.setValueAtTime(note.f, time);
+                gain.gain.setValueAtTime(0.1, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + note.d);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(time);
+                osc.stop(time + note.d);
+            }
+            time += note.d;
+        });
+    }
+
+    // --- GAME ENGINE SETUP ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- GAME STATE ---
+    const state = {
+        screen: 'start',
+        missionIndex: 0,
+        keys: { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false },
+        player: { x: 0, y: 0, size: 40, speed: 5, frame: 0, dir: 'down', isMoving: false }, 
+        camera: { x: 0, y: 0 },
+        nearbyObject: null
+    };
+
+    // --- ASSETS ---
+    const TILE_SIZE = 60;
+    const MAP_COLS = 30;
+    const MAP_ROWS = 20;
+    const WORLD_W = MAP_COLS * TILE_SIZE;
+    const WORLD_H = MAP_ROWS * TILE_SIZE;
+
+    state.player.x = WORLD_W / 2;
+    state.player.y = WORLD_H / 2;
+
+    const objects = [
+        { id: 1, name: "Kasur", emoji: "🛌", x: 200, y: 200, type: "mission", completed: false, msg: "Waktunya bangun pagi! Matikan alarmnya!", habit: "Bangun Pagi" },
+        { id: 2, name: "Sajadah", emoji: "🕌", x: WORLD_W - 300, y: 200, type: "mission", completed: false, msg: "Sudah masuk waktu ibadah. Ayo berdoa dulu.", habit: "Beribadah" },
+        { id: 3, name: "Bola", emoji: "⚽", x: 300, y: WORLD_H - 300, type: "mission", completed: false, msg: "Badan harus gerak biar sehat! Ayo lari di tempat.", habit: "Berolahraga" },
+        { id: 4, name: "Meja Makan", emoji: "🍽️", x: WORLD_W / 2 + 300, y: WORLD_H - 200, type: "mission", completed: false, msg: "Perut lapar? Pilih makanan sehat ya.", habit: "Makan Sehat" },
+        { id: 5, name: "Buku", emoji: "📚", x: WORLD_W - 300, y: WORLD_H - 300, type: "mission", completed: false, msg: "Waktunya belajar! Coba jawab pertanyaan ini.", habit: "Gemar Belajar" },
+        { id: 6, name: "Teman", emoji: "🙋", x: WORLD_W / 2 + 200, y: WORLD_H / 2 + 100, type: "mission", completed: false, msg: "Ada teman yang butuh bantuan. Ayo sapa dia.", habit: "Bermasyarakat" },
+        { id: 7, name: "Lampu Tidur", emoji: "🌙", x: 300, y: 200, type: "mission", completed: false, msg: "Sudah malam. Matikan lampu dan tidur ya.", habit: "Tidur Cepat" },
+        
+        { emoji: "🏠", x: 150, y: 150, type: "deco" },
+        { emoji: "🏫", x: WORLD_W - 250, y: WORLD_H - 250, type: "deco" },
+        { emoji: "🌲", x: 600, y: 400, type: "deco" },
+        { emoji: "🌲", x: 650, y: 450, type: "deco" },
+        { emoji: "🌷", x: 800, y: 200, type: "deco" },
+        { emoji: "🏫", x: WORLD_W - 350, y: WORLD_H - 350, type: "deco" }
+    ];
+
+    const missions = [
+        "Cari Kasur (🛌) di Rumah",
+        "Pergi ke Tempat Ibadah (🕌)",
+        "Cari Bola (⚽) di Lapangan",
+        "Cari Makanan (🍽️) di Kantin",
+        "Cari Buku (📚) di Sekolah",
+        "Cari Teman (🙋) di Taman",
+        "Kembali ke Rumah (🌙) untuk Tidur"
+    ];
+
+    // --- INPUT HANDLING ---
+    window.addEventListener('keydown', e => { if(state.keys.hasOwnProperty(e.code)) state.keys[e.code] = true; });
+    window.addEventListener('keyup', e => { 
+        if(state.keys.hasOwnProperty(e.code)) state.keys[e.code] = false; 
+        if(e.code === 'Space' || e.code === 'Enter') tryInteract();
+    });
+
+    const dpadBtns = document.querySelectorAll('.dpad-btn');
+    dpadBtns.forEach(btn => {
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys[btn.dataset.key] = true; });
+        btn.addEventListener('touchend', (e) => { e.preventDefault(); state.keys[btn.dataset.key] = false; });
+        btn.addEventListener('mousedown', () => { state.keys[btn.dataset.key] = true; });
+        btn.addEventListener('mouseup', () => { state.keys[btn.dataset.key] = false; });
+        btn.addEventListener('mouseleave', () => { state.keys[btn.dataset.key] = false; });
+    });
+
+    const actionBtn = document.getElementById('actionBtn');
+    actionBtn.addEventListener('click', tryInteract);
+    actionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); tryInteract(); });
+
+    // --- GAME LOGIC ---
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        state.screen = 'playing';
+        initAudio(); 
+        updateMissionText();
+        gameLoop();
+    }
+
+    function updateMissionText() {
+        if(state.missionIndex < 7) {
+            document.getElementById('mission-text').innerText = missions[state.missionIndex];
+            document.getElementById('score-text').innerText = state.missionIndex;
+        } else {
+            document.getElementById('mission-text').innerText = "SEMUA MISI SELESAI! 🎉";
+            document.getElementById('score-text').innerText = "7";
+        }
+    }
+
+    function update() {
+        if (state.screen !== 'playing') return;
+
+        let dx = 0, dy = 0;
+        if (state.keys.ArrowUp) dy = -state.player.speed;
+        if (state.keys.ArrowDown) dy = state.player.speed;
+        if (state.keys.ArrowLeft) dx = -state.player.speed;
+        if (state.keys.ArrowRight) dx = state.player.speed;
+
+        state.player.isMoving = (dx !== 0 || dy !== 0);
+        if (dx < 0) state.player.dir = 'left';
+        if (dx > 0) state.player.dir = 'right';
+
+        if (dx !== 0 && dy !== 0) {
+            dx *= 0.707; dy *= 0.707;
+        }
+
+        state.player.x = Math.max(20, Math.min(WORLD_W - 20, state.player.x + dx));
+        state.player.y = Math.max(20, Math.min(WORLD_H - 20, state.player.y + dy));
+
+        state.camera.x = state.player.x - canvas.width / 2;
+        state.camera.y = state.player.y - canvas.height / 2;
+        
+        state.camera.x = Math.max(0, Math.min(WORLD_W - canvas.width, state.camera.x));
+        state.camera.y = Math.max(0, Math.min(WORLD_H - canvas.height, state.camera.y));
+
+        checkNearby();
+    }
+
+    function checkNearby() {
+        let nearest = null;
+        let minDist = 100;
+        objects.forEach(obj => {
+            if (obj.type !== 'mission') return;
+            const dist = Math.hypot(state.player.x - obj.x, state.player.y - obj.y);
+            if (dist < minDist) {
+                if (obj.id === state.missionIndex + 1) nearest = obj;
+            }
+        });
+        state.nearbyObject = nearest;
+        if (nearest) {
+            actionBtn.classList.add('active');
+            actionBtn.innerText = "👋";
+        } else {
+            actionBtn.classList.remove('active');
+            actionBtn.innerText = "AKSI";
+        }
+    }
+
+    function tryInteract() {
+        if (state.nearbyObject && state.screen === 'playing') openDialog(state.nearbyObject);
+    }
+
+    // --- DRAWING ---
+    function draw() {
+        ctx.fillStyle = '#2c3e50';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.translate(-state.camera.x, -state.camera.y);
+
+        drawGround();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        objects.forEach(obj => {
+            // PENTING: Gunakan save/restore untuk mengisolasi efek setiap objek
+            ctx.save(); 
+
+            // Shadow base (Bayangan di tanah)
+            ctx.fillStyle = "rgba(0,0,0,0.2)";
+            ctx.beginPath();
+            ctx.ellipse(obj.x, obj.y + 25, 30, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // LOGIKA VISUAL:
+            if (!obj.completed) {
+                // Efek Highlight untuk Misi Aktif
+                if (obj.id === state.missionIndex + 1) {
+                    const pulse = Math.sin(Date.now() / 200) * 15;
+                    ctx.fillStyle = "rgba(255, 255, 0, 0.3)";
+                    ctx.beginPath();
+                    ctx.arc(obj.x, obj.y, 60 + pulse, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Set filter grayscale (hitam putih) untuk misi yang belum selesai
+                if(obj.type === 'mission') {
+                    ctx.filter = 'grayscale(100%) opacity(0.9)'; 
+                }
+            } else {
+                // Jika SUDAH SELESAI: Pastikan filter normal (berwarna) & Animasi Lompat
+                ctx.filter = 'none'; 
+                const happyJump = Math.abs(Math.sin(Date.now() / 300)) * 20;
+                ctx.translate(0, -happyJump); 
+            }
+
+            // Gambar Emoji
+            ctx.font = "70px Arial"; 
+            ctx.fillText(obj.emoji, obj.x, obj.y);
+            
+            // Gambar Label Nama (Hanya jika belum selesai)
+            if(obj.type === 'mission' && !obj.completed) {
+                ctx.fillStyle = "black";
+                ctx.font = "bold 16px Fredoka";
+                ctx.fillText(obj.name, obj.x, obj.y + 50);
+            }
+
+            // Kembalikan state canvas (menghapus filter, translasi, dll untuk objek berikutnya)
+            ctx.restore(); 
+        });
+
+        drawAnimatedPlayer(state.player.x, state.player.y, state.player.dir, state.player.isMoving);
+
+        ctx.restore();
+    }
+
+    function drawAnimatedPlayer(x, y, dir, isMoving) {
+        const time = Date.now() / 150;
+        
+        const legOffset = isMoving ? Math.sin(time) * 10 : 0;
+        const armOffset = isMoving ? Math.sin(time) * 10 : 0;
+        const bob = isMoving ? Math.abs(Math.sin(time * 2)) * 3 : 0;
+
+        ctx.save();
+        ctx.translate(x, y + bob);
+
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.beginPath();
+        ctx.ellipse(0, 25, 15, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#1e3a8a"; 
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        
+        ctx.beginPath();
+        ctx.moveTo(-5, 10);
+        ctx.lineTo(-5 - (isMoving ? legOffset : 0), 28);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(5, 10);
+        ctx.lineTo(5 + (isMoving ? legOffset : 0), 28);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ef4444"; 
+        ctx.beginPath();
+        ctx.roundRect(-12, -8, 24, 25, 5);
+        ctx.fill();
+        
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.moveTo(-5, -8);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(5, -8);
+        ctx.fill();
+
+        ctx.strokeStyle = "#fca5a5"; 
+        ctx.lineWidth = 6;
+        
+        ctx.beginPath();
+        ctx.moveTo(-12, -5);
+        ctx.lineTo(-20, 10 + (isMoving ? -armOffset : 0));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(12, -5);
+        ctx.lineTo(20, 10 + (isMoving ? armOffset : 0));
+        ctx.stroke();
+
+        ctx.fillStyle = "#fca5a5"; 
+        ctx.beginPath();
+        ctx.arc(0, -18, 16, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.fillStyle = "#1f2937";
+        ctx.beginPath();
+        ctx.arc(0, -20, 16, Math.PI * 0.9, Math.PI * 2.1); 
+        ctx.fill();
+
+        ctx.fillStyle = "black";
+        let eyeOff = 0;
+        if (dir === 'left') eyeOff = -3;
+        if (dir === 'right') eyeOff = 3;
+        
+        ctx.beginPath();
+        ctx.arc(-5 + eyeOff, -18, 2, 0, Math.PI * 2); 
+        ctx.arc(5 + eyeOff, -18, 2, 0, Math.PI * 2);  
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0 + eyeOff, -14, 6, 0.2 * Math.PI, 0.8 * Math.PI);
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    function drawGround() {
+        ctx.fillStyle = "#5D9E52";
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        
+        ctx.fillStyle = "#E6D690"; 
+        ctx.fillRect(0, WORLD_H/2 - 30, WORLD_W, 60);
+        ctx.fillRect(WORLD_W/2 - 30, 0, 60, WORLD_H);
+        
+        ctx.fillStyle = "rgba(0,0,0,0.05)";
+        ctx.fillRect(50, 50, 400, 300);
+        ctx.fillRect(WORLD_W - 450, WORLD_H - 450, 400, 400);
+        
+        ctx.strokeStyle = "#3E6B34";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- INTERACTION LOGIC ---
+    function openDialog(obj) {
+        state.screen = 'dialog';
+        const dialog = document.getElementById('dialog');
+        const title = document.getElementById('dialog-title');
+        const desc = document.getElementById('dialog-desc');
+        const content = document.getElementById('dialog-content');
+
+        dialog.style.display = 'flex';
+        title.innerText = `${obj.id}. ${obj.habit}`;
+        desc.innerText = obj.msg;
+        content.innerHTML = ""; 
+
+        if (obj.id === 1) { 
+            content.innerHTML = `<button onclick="completeTask()" class="bg-red-500 text-white p-4 rounded-full text-2xl font-bold animate-bounce">⏰ MATIKAN ALARM!</button>`;
+        } else if (obj.id === 2) { 
+            content.innerHTML = `<button onclick="completeTask()" class="bg-green-500 text-white p-4 rounded-xl text-xl">🙏 Berdoa Dengan Khusyuk</button>`;
+        } else if (obj.id === 3) { 
+            content.innerHTML = `<div class="text-center"><p class="mb-2">Tap 5x!</p><button id="sportBtn" onclick="countTap()" class="bg-blue-500 text-white p-4 rounded-full text-2xl">🏃 LARI (0/5)</button></div>`;
+            window.sportCount = 0;
+        } else if (obj.id === 4) { 
+            content.innerHTML = `
+                <div class="flex gap-4">
+                    <button onclick="completeTask()" class="bg-green-100 p-4 rounded-xl border-2 border-green-500 text-4xl">🍎<br><span class="text-sm">Sehat</span></button>
+                    <button onclick="showToast('Kurangi makanan manis ya!')" class="bg-red-100 p-4 rounded-xl border-2 border-red-500 text-4xl transform active:scale-95 transition">🍬<br><span class="text-sm">Manis</span></button>
+                </div>`;
+        } else if (obj.id === 5) { 
+            const a = Math.floor(Math.random()*5)+1, b = Math.floor(Math.random()*5)+1;
+            content.innerHTML = `
+                <p class="text-2xl font-bold mb-4">${a} + ${b} = ?</p>
+                <div class="flex gap-4">
+                    <button onclick="completeTask()" class="bg-purple-500 text-white py-2 px-6 rounded-lg text-xl font-bold shadow-md active:scale-95 transition">${a+b}</button>
+                    <button onclick="showToast('Jawaban Kamu Salah, Coba Lagi Ya!')" class="bg-gray-400 text-white py-2 px-6 rounded-lg text-xl font-bold shadow-md active:scale-95 transition">${a+b+1}</button>
+                </div>`;
+        } else if (obj.id === 6) { 
+            content.innerHTML = `<button onclick="completeTask()" class="bg-pink-500 text-white p-4 rounded-full text-xl">👋 "Halo teman, apa kabar?"</button>`;
+        } else if (obj.id === 7) { 
+            content.innerHTML = `<button onclick="completeTask()" class="bg-indigo-900 text-white p-4 rounded-full text-xl">🌙 Matikan Lampu</button>`;
+        }
+    }
+
+    window.countTap = function() {
+        window.sportCount++;
+        document.getElementById('sportBtn').innerText = `🏃 LARI (${window.sportCount}/5)`;
+        if(window.sportCount >= 5) completeTask();
+    }
+
+    window.completeTask = function() {
+        const obj = objects[state.missionIndex]; 
+        obj.completed = true;
+        
+        const content = document.getElementById('dialog-content');
+        content.innerHTML = `<div class="text-green-600 text-4xl font-bold animate-pulse">HEBAT! 🎉</div>`;
+        
+        if (state.missionIndex >= 6) {
+            playVictoryTheme(); 
+        } else {
+            playWinSFX(); 
+        }
+
+        setTimeout(() => {
+            state.missionIndex++;
+            updateMissionText();
+            closeDialog();
+            if(state.missionIndex >= 7) {
+                setTimeout(() => {
+                    alert("SELAMAT! Kamu telah menyelesaikan semua misi Anak Hebat! 🇮🇩");
+                }, 1000);
+            }
+        }, 1000);
+    }
+
+    window.closeDialog = function() {
+        document.getElementById('dialog').style.display = 'none';
+        state.screen = 'playing';
+        state.player.y += 10;
+        checkNearby();
+    }
+</script>
+</body>
+</html>
